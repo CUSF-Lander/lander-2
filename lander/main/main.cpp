@@ -226,6 +226,21 @@ void state_estimation(void *pvParameters)
        -0.0f,      0.0f,    -0.0f,      0.0f,      0.0f,      0.0f,      0.0f,      0.0f,      0.0f,     -0.0f,     -0.0f,      0.0f,     -0.0f
     };
 
+    // -------------------------------------------------------------------------
+    // X_EQ - Equilibrium state vector (18x1)
+    // -------------------------------------------------------------------------
+    static float X_EQ[18] = {0};
+    // This is used for state transition. Positions don't matter
+
+
+    // -------------------------------------------------------------------------
+    // U_EQ - Equilbrium control input (4x1)
+    // -------------------------------------------------------------------------
+    static float stationary_wt = sqrtf(MASS * GRAV/(KT * 2));
+
+    static float U_EQ[4] = {0, 0, stationary_wt, stationary_wt};
+
+
     // GPS freshness tracking
     static float last_gps[3] = {0.0f, 0.0f, 0.0f};
     static uint32_t last_baro_count = 0;
@@ -380,9 +395,15 @@ void state_estimation(void *pvParameters)
         float tmp18[18] = {0};
         float bu18[18]  = {0};
 
-        dspm_mult_f32(A.data, X,    tmp18, 18, 18, 1);  // A(18×18) * X(18×1)
-        dspm_mult_f32(B.data, U,    bu18,  18,  4, 1);  // B(18×4)  * U(4×1)
-        for (int i = 0; i < 18; i++) Xpre[i] = tmp18[i] + 0.5 * bu18[i];
+        float delta_X[18];
+        float delta_U[4];
+        for (int i = 0; i < 18; i++) delta_X[i] = X[i] - X_EQ[i];
+        for (int i = 0; i < 4;  i++) delta_U[i] = U[i] - U_EQ[i];
+
+
+        dspm_mult_f32(A.data, delta_X,    tmp18, 18, 18, 1);  // A(18×18) * delta_X(18×1)
+        dspm_mult_f32(B.data, delta_U,    bu18,  18,  4, 1);  // B(18×4)  * delta_U(4×1)
+        for (int i = 0; i < 18; i++) Xpre[i] = tmp18[i] + bu18[i];
 
         // -----------------------------------------------------------------
         // 7. Innovation: innov = Z - H*Xpre
